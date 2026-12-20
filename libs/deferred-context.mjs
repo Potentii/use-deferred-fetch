@@ -78,20 +78,51 @@ export default class DeferredContext {
 
 
 
+
     /**
      *
-     * @param {Deferred<K,V>} deferred
+     * @param {K} id
      * @return {Promise<void>}
      */
-    async #tryResolve(deferred){
+    async #tryResolve(id){
         try {
-            this.#deferredById.value.set(deferred.id, deferred.withLoading(true));
-            const data = await this.#resolveFn(deferred.id);
-            this.#deferredById.value.set(deferred.id, Deferred.resolved(deferred.id, data));
+            // *Set as loading:
+            this.upsertLoading(id);
+
+            // *Resolving the deferred:
+            const data = await this.#resolveFn(id);
+
+            // *Checking the deferred return type:
+            if(data && data instanceof Deferred) {
+                // *If it is another deferred:
+                try {
+                    // *Awaiting the returned deferred to resolve:
+                    const returnedData = await data.promise();
+
+                    // *Setting the original deferred as resolved:
+                    this.upsertResolved(id, returnedData);
+                } catch (err){
+                    // *Logging the error if it is enabled: (This probably is a double log, because the other deferred may be logging this error as well)
+                    if(this.#opts.logErrors)
+                        console.error(err);
+
+                    // *Rejecting the original deferred:
+                    this.upsertRejected(id, err);
+                }
+
+            } else {
+                // *If the returned value is not a deferred, we may resolve it directly:
+
+                // *Setting the deferred as resolved:
+                this.upsertResolved(id, data);
+            }
         } catch (err) {
+            // *Logging the error if it is enabled:
             if(this.#opts.logErrors)
                 console.error(err);
-            this.#deferredById.value.set(deferred.id, Deferred.rejected(deferred.id, err));
+
+            // *Rejecting the deferred:
+            this.upsertRejected(id, err);
         }
     }
 
@@ -104,10 +135,10 @@ export default class DeferredContext {
      */
     getById(id){
         if(!this.#deferredById.value.has(id)){
-            // *Queueing request if not created yet:
-            const deferred = new Deferred(id, true);
+            // *Adding the deferred, if not created yet:
+            const deferred = Deferred.loading(id);
             this.#deferredById.value.set(id, deferred);
-            this.#tryResolve(deferred); // Not awaiting the Promise
+            this.#tryResolve(id); // Not awaiting the Promise
         }
 
         return this.#deferredById.value.get(id);
@@ -118,10 +149,28 @@ export default class DeferredContext {
     /**
      *
      * @param {K} id
+     */
+    upsertLoading(id){
+        if(this.#deferredById.value.has(id)){
+            this.#deferredById.value.get(id).startLoading();
+        } else{
+            this.#deferredById.value.set(id, Deferred.loading(id));
+        }
+    }
+
+
+
+    /**
+     *
+     * @param {K} id
      * @param {V} data
      */
     upsertResolved(id, data){
-        this.#deferredById.value.set(id, Deferred.resolved(id, data));
+        if(this.#deferredById.value.has(id)){
+            this.#deferredById.value.get(id).resolve(data);
+        } else{
+            this.#deferredById.value.set(id, Deferred.resolved(id, data));
+        }
     }
 
 
@@ -132,7 +181,11 @@ export default class DeferredContext {
      * @param {Error} error
      */
     upsertRejected(id, error){
-        this.#deferredById.value.set(id, Deferred.rejected(id, error));
+        if(this.#deferredById.value.has(id)){
+            this.#deferredById.value.get(id).reject(error);
+        } else{
+            this.#deferredById.value.set(id, Deferred.rejected(id, error));
+        }
     }
 
 
@@ -162,16 +215,11 @@ export default class DeferredContext {
      * @param {K} id
      */
     invalidateById(id){
-        let deferred;
-        if(this.#deferredById.value.has(id)){
-            deferred = this.#deferredById.value.get(id);
-            this.#deferredById.value.set(deferred.id, deferred.withLoading(true));
-        } else{
-            deferred = new Deferred(id, true);
-            this.#deferredById.value.set(id, deferred);
+        if(!this.#deferredById.value.has(id)){
+            this.#deferredById.value.set(id, Deferred.loading(id));
         }
 
-        this.#tryResolve(this.#deferredById.value.get(id)); // Not awaiting the Promise
+        this.#tryResolve(id); // Not awaiting the Promise
     }
 
 }
