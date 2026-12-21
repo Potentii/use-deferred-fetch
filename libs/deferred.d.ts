@@ -68,12 +68,6 @@ export default class Deferred<K, V> {
      */
     reject(error: Error): this
 
-    /**
-     * Internal function that resets the internal events state, so the Deferred can be reactivated once again
-     * @internal
-     * @package
-     */
-    __resetEvents(): void
 
     /**
      * Return a promise that resolves when the deferred is resolved

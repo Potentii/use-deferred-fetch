@@ -13,20 +13,20 @@ export default class DeferredContext {
      *
      * @type {import('vue').Ref<Map<K,Deferred<K,V>>>}
      */
-    #deferredById = ref(new Map());
+    __deferredById = ref(new Map());
 
 
     /**
      * @type {(K) => (Promise<V> | V)}
      */
-    #resolveFn;
+    __resolveFn;
 
 
     /**
      *
      * @type {?DeferredContextOpts<K,V>}
      */
-    #opts;
+    __opts;
 
 
 
@@ -35,44 +35,44 @@ export default class DeferredContext {
      * @param {?DeferredContextOpts<K,V>} [opts]
      */
     constructor(opts) {
-        this.#opts = opts;
-        if(!this.#opts || (!this.#opts.singleMode && !this.#opts.bulkMode))
+        this.__opts = opts;
+        if(!this.__opts || (!this.__opts.singleMode && !this.__opts.bulkMode))
             throw new Error(`use-deferred-context: Missing 'singleMode' or 'bulkMode' option.`);
 
-        if(this.#opts.singleMode && this.#opts.bulkMode)
+        if(this.__opts.singleMode && this.__opts.bulkMode)
             throw new Error(`use-deferred-context: Cannot use both 'singleMode' and 'bulkMode' options.`);
 
-        if(this.#opts.singleMode){
-            if(!this.#opts.singleMode.resolve)
+        if(this.__opts.singleMode){
+            if(!this.__opts.singleMode.resolve)
                 throw new Error(`use-deferred-context: Missing 'singleMode.resolve' option.`);
-            if(typeof this.#opts.singleMode.resolve !== 'function')
+            if(typeof this.__opts.singleMode.resolve !== 'function')
                 throw new Error(`use-deferred-context: Invalid 'singleMode.resolve' option, it must be a function.`);
 
-            this.#resolveFn = function(id){ return this.#opts.singleMode.resolve(id) };
+            this.__resolveFn = function(id){ return this.__opts.singleMode.resolve(id) };
 
-        } else if (this.#opts.bulkMode){
-            if(!this.#opts.bulkMode.resolve)
+        } else if (this.__opts.bulkMode){
+            if(!this.__opts.bulkMode.resolve)
                 throw new Error(`use-deferred-context: Missing 'bulkMode.resolve' option.`);
-            if(typeof this.#opts.bulkMode.resolve !== 'function')
+            if(typeof this.__opts.bulkMode.resolve !== 'function')
                 throw new Error(`use-deferred-context: Invalid 'bulkMode.resolve' option, it must be a function.`);
 
 
             const bulkResolver = useDebounceResolve(async (ids, resolveItem, rejectItem) => {
                 try{
-                    await this.#opts.bulkMode.resolve(ids, resolveItem, rejectItem);
+                    await this.__opts.bulkMode.resolve(ids, resolveItem, rejectItem);
                 } catch (err) {
-                    if(this.#opts.logErrors)
+                    if(this.__opts.logErrors)
                         console.error(`use-deferred-context: Error while resolving in bulk: `, err);
                     for (let id of ids)
                         rejectItem(id, err);
                 }
             }, {
-                delay: this.#opts.bulkMode.delay ?? 300,
-                maxWait: this.#opts.bulkMode.maxWait ?? 1000,
-                logErrors: this.#opts.logErrors,
+                delay: this.__opts.bulkMode.delay ?? 300,
+                maxWait: this.__opts.bulkMode.maxWait ?? 1000,
+                logErrors: this.__opts.logErrors,
             });
 
-            this.#resolveFn = function(id){ return bulkResolver.handle(id) };
+            this.__resolveFn = function(id){ return bulkResolver.handle(id) };
         }
     }
 
@@ -84,13 +84,13 @@ export default class DeferredContext {
      * @param {K} id
      * @return {Promise<void>}
      */
-    async #tryResolve(id){
+    async __tryResolve(id){
         try {
             // *Set as loading:
             this.upsertLoading(id);
 
             // *Resolving the deferred:
-            const data = await this.#resolveFn(id);
+            const data = await this.__resolveFn(id);
 
             // *Checking the deferred return type:
             if(data && data instanceof Deferred) {
@@ -103,7 +103,7 @@ export default class DeferredContext {
                     this.upsertResolved(id, returnedData);
                 } catch (err){
                     // *Logging the error if it is enabled: (This probably is a double log, because the other deferred may be logging this error as well)
-                    if(this.#opts.logErrors)
+                    if(this.__opts.logErrors)
                         console.error(err);
 
                     // *Rejecting the original deferred:
@@ -118,7 +118,7 @@ export default class DeferredContext {
             }
         } catch (err) {
             // *Logging the error if it is enabled:
-            if(this.#opts.logErrors)
+            if(this.__opts.logErrors)
                 console.error(err);
 
             // *Rejecting the deferred:
@@ -134,14 +134,14 @@ export default class DeferredContext {
      * @returns {Deferred<K, V>}
      */
     getById(id){
-        if(!this.#deferredById.value.has(id)){
+        if(!this.__deferredById.value.has(id)){
             // *Adding the deferred, if not created yet:
             const deferred = Deferred.loading(id);
-            this.#deferredById.value.set(id, deferred);
-            this.#tryResolve(id); // Not awaiting the Promise
+            this.__deferredById.value.set(id, deferred);
+            this.__tryResolve(id); // Not awaiting the Promise
         }
 
-        return this.#deferredById.value.get(id);
+        return this.__deferredById.value.get(id);
     }
 
 
@@ -151,10 +151,10 @@ export default class DeferredContext {
      * @param {K} id
      */
     upsertLoading(id){
-        if(this.#deferredById.value.has(id)){
-            this.#deferredById.value.get(id).startLoading();
+        if(this.__deferredById.value.has(id)){
+            this.__deferredById.value.get(id).startLoading();
         } else{
-            this.#deferredById.value.set(id, Deferred.loading(id));
+            this.__deferredById.value.set(id, Deferred.loading(id));
         }
     }
 
@@ -166,10 +166,10 @@ export default class DeferredContext {
      * @param {V} data
      */
     upsertResolved(id, data){
-        if(this.#deferredById.value.has(id)){
-            this.#deferredById.value.get(id).resolve(data);
+        if(this.__deferredById.value.has(id)){
+            this.__deferredById.value.get(id).resolve(data);
         } else{
-            this.#deferredById.value.set(id, Deferred.resolved(id, data));
+            this.__deferredById.value.set(id, Deferred.resolved(id, data));
         }
     }
 
@@ -181,10 +181,10 @@ export default class DeferredContext {
      * @param {Error} error
      */
     upsertRejected(id, error){
-        if(this.#deferredById.value.has(id)){
-            this.#deferredById.value.get(id).reject(error);
+        if(this.__deferredById.value.has(id)){
+            this.__deferredById.value.get(id).reject(error);
         } else{
-            this.#deferredById.value.set(id, Deferred.rejected(id, error));
+            this.__deferredById.value.set(id, Deferred.rejected(id, error));
         }
     }
 
@@ -195,7 +195,7 @@ export default class DeferredContext {
      * @param {Deferred<K,V>} deferred
      */
     upsert(deferred){
-        this.#deferredById.value.set(deferred.id, deferred);
+        this.__deferredById.value.set(deferred.id, deferred);
     }
 
 
@@ -205,7 +205,7 @@ export default class DeferredContext {
      * @param {K} id
      */
     removeById(id){
-        this.#deferredById.value.delete(id);
+        this.__deferredById.value.delete(id);
     }
 
 
@@ -215,11 +215,11 @@ export default class DeferredContext {
      * @param {K} id
      */
     invalidateById(id){
-        if(!this.#deferredById.value.has(id)){
-            this.#deferredById.value.set(id, Deferred.loading(id));
+        if(!this.__deferredById.value.has(id)){
+            this.__deferredById.value.set(id, Deferred.loading(id));
         }
 
-        this.#tryResolve(id); // Not awaiting the Promise
+        this.__tryResolve(id); // Not awaiting the Promise
     }
 
 }

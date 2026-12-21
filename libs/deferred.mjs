@@ -6,39 +6,39 @@ export default class Deferred{
     /**
      * @type {K}
      */
-    #id;
+    __id;
 
     /**
      * @type {boolean}
      */
-    #loading;
+    __loading;
 
     /**
      * @type {?V}
      */
-    #data;
+    __data;
 
     /**
      * @type {?Error}
      */
-    #error;
+    __error;
 
 
     /**
      * @type {EDeferredStatus}
      */
-    #status;
+    __status;
 
 
     /**
      * @type {EventTarget}
      */
-    #ee = new EventTarget();
+    __ee = new EventTarget();
 
     /**
      * @type {AbortController}
      */
-    #controller = new AbortController();
+    __controller = new AbortController();
 
 
     /**
@@ -50,11 +50,11 @@ export default class Deferred{
      * @param {EDeferredStatus} status
      */
     constructor(id, loading, data, error, status){
-        this.#id = id;
-        this.#loading = loading;
-        this.#data = data;
-        this.#error = error;
-        this.#status = status;
+        this.__id = id;
+        this.__loading = loading;
+        this.__data = data;
+        this.__error = error;
+        this.__status = status;
     }
 
 
@@ -62,35 +62,35 @@ export default class Deferred{
      * @return {K}
      */
     get id(){
-        return this.#id;
+        return this.__id;
     }
 
     /**
      * @return {boolean}
      */
     get loading(){
-        return this.#loading;
+        return this.__loading;
     }
 
     /**
      * @return {?V}
      */
     get data(){
-        return this.#data;
+        return this.__data;
     }
 
     /**
      * @return {?Error}
      */
     get error(){
-        return this.#error;
+        return this.__error;
     }
 
     /**
      * @return {EDeferredStatus}
      */
     get status(){
-        return this.#status;
+        return this.__status;
     }
 
 
@@ -159,12 +159,12 @@ export default class Deferred{
      * @return {Deferred<K,V>}
      */
     startLoading(){
-        this.#loading = true;
-        this.#data = undefined;
-        this.#error = undefined;
-        this.#status = 'pending';
+        this.__loading = true;
+        this.__data = undefined;
+        this.__error = undefined;
+        this.__status = 'pending';
 
-        this.#resetEvents();
+        this.__resetEvents();
 
         return this;
     }
@@ -175,14 +175,14 @@ export default class Deferred{
      * @return {Deferred<K,V>}
      */
     resolve(data){
-        this.#loading = false;
-        this.#data = data;
-        this.#error = undefined;
-        this.#status = 'fulfilled';
+        this.__loading = false;
+        this.__data = data;
+        this.__error = undefined;
+        this.__status = 'fulfilled';
 
         const event = new CustomEvent('resolve', { detail: data });
-        this.#ee.dispatchEvent(event);
-        this.#controller.abort('fulfilled');
+        this.__ee.dispatchEvent(event);
+        this.__controller.abort('fulfilled');
 
         return this;
     }
@@ -192,24 +192,24 @@ export default class Deferred{
      * @return {Deferred<K,V>}
      */
     reject(error){
-        this.#loading = false;
-        this.#data = undefined;
-        this.#error = error;
-        this.#status = 'rejected';
+        this.__loading = false;
+        this.__data = undefined;
+        this.__error = error;
+        this.__status = 'rejected';
 
         const event = new CustomEvent('reject', { detail: error });
-        this.#ee.dispatchEvent(event);
-        this.#controller.abort('rejected');
+        this.__ee.dispatchEvent(event);
+        this.__controller.abort('rejected');
 
         return this;
     }
 
 
-    #resetEvents(){
-        this.#controller.abort('reset');
+    __resetEvents(){
+        this.__controller.abort('reset');
 
-        this.#ee = new EventTarget();
-        this.#controller = new AbortController();
+        this.__ee = new EventTarget();
+        this.__controller = new AbortController();
     }
 
 
@@ -218,10 +218,10 @@ export default class Deferred{
      */
     promise() {
         return new Promise((resolve, reject) => {
-            if(this.#status === 'fulfilled'){
-                resolve(this.#data);
-            } else if(this.#status === 'rejected'){
-                reject(this.#error);
+            if(this.__status === 'fulfilled'){
+                resolve(this.__data);
+            } else if(this.__status === 'rejected'){
+                reject(this.__error);
             } else{
                 this.then(resolve).catch(reject);
             }
@@ -236,9 +236,9 @@ export default class Deferred{
      */
     then(resolve, reject){
         if(typeof resolve === "function")
-            this.#ee.addEventListener('resolve', e => resolve.call(null, e.detail), { once: true, signal: this.#controller.signal });
+            this.__ee.addEventListener('resolve', e => resolve.call(null, e.detail), { once: true, signal: this.__controller.signal });
         if(typeof reject === "function")
-            this.#ee.addEventListener('reject', e => reject.call(null, e.detail), { once: true, signal: this.#controller.signal });
+            this.__ee.addEventListener('reject', e => reject.call(null, e.detail), { once: true, signal: this.__controller.signal });
         return this;
     }
 
@@ -248,7 +248,7 @@ export default class Deferred{
      */
     catch(reject){
         if(typeof reject === "function")
-            this.#ee.addEventListener('reject', e => reject.call(null, e.detail), { once: true, signal: this.#controller.signal });
+            this.__ee.addEventListener('reject', e => reject.call(null, e.detail), { once: true, signal: this.__controller.signal });
         return this;
     }
 
